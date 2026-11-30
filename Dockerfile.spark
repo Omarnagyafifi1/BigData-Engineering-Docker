@@ -1,0 +1,32 @@
+FROM apache/hadoop:3.5.0@sha256:46980ea1653eb3453d9cf43c4b7cb69c4729e19612d4902da0372d11e11a7a12
+
+ARG JAVA21_PACKAGE_VERSION=21.0.13.1+2-1~24.04.1
+
+USER root
+
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends ca-certificates curl "openjdk-21-jre-headless=${JAVA21_PACKAGE_VERSION}" \
+    && rm -rf /var/lib/apt/lists/* \
+    && mkdir -p /opt/spark /opt/spark/work-dir \
+    && curl -fsSL "https://archive.apache.org/dist/spark/spark-4.1.1/spark-4.1.1-bin-without-hadoop.tgz" -o /tmp/spark-4.1.1-bin-without-hadoop.tgz \
+    && echo "f2456e47ab24a62f13af99d8c0bee8a6aa8d60353fb85a23589c46a748b41795f3f7a4c757f550aa8ce40602acb7f2153f257352def1482513155fc7a0f34d0f  /tmp/spark-4.1.1-bin-without-hadoop.tgz" | sha512sum -c - \
+    && tar -xzf /tmp/spark-4.1.1-bin-without-hadoop.tgz --strip-components=1 -C /opt/spark \
+    && rm -f /tmp/spark-4.1.1-bin-without-hadoop.tgz \
+    && chown -R hadoop:users /opt/spark
+
+COPY --chown=hadoop:users scripts/spark-entrypoint.sh /opt/spark-entrypoint.sh
+COPY --chown=hadoop:users scripts/test-integration.py /opt/project/scripts/test-integration.py
+RUN chmod 0755 /opt/spark-entrypoint.sh
+
+ENV JAVA_HOME=/usr/lib/jvm/java-21-openjdk-amd64 \
+    HADOOP_HOME=/opt/hadoop \
+    HADOOP_CONF_DIR=/opt/hadoop/etc/hadoop \
+    SPARK_HOME=/opt/spark \
+    PYSPARK_PYTHON=python3 \
+    PYSPARK_DRIVER_PYTHON=python3 \
+    PATH=/usr/lib/jvm/java-21-openjdk-amd64/bin:/opt/spark/bin:/opt/hadoop/bin:/opt/java/openjdk/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+
+USER hadoop
+WORKDIR /opt/spark/work-dir
+
+ENTRYPOINT ["/usr/local/bin/dumb-init", "--", "/opt/spark-entrypoint.sh"]

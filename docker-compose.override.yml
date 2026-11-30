@@ -1,0 +1,183 @@
+services:
+  namenode:
+    environment:
+      JAVA_HOME: /opt/java/openjdk
+      HADOOP_HOME: /opt/hadoop
+    volumes:
+      - ./config/mapred-site.xml:/opt/hadoop/etc/hadoop/mapred-site.xml:ro
+      - ./config/yarn-site.xml:/opt/hadoop/etc/hadoop/yarn-site.xml:ro
+      - ./config/hadoop-env.sh:/opt/hadoop/etc/hadoop/hadoop-env.sh:ro
+
+  resourcemanager:
+    image: apache/hadoop:3.5.0@sha256:46980ea1653eb3453d9cf43c4b7cb69c4729e19612d4902da0372d11e11a7a12
+    hostname: resourcemanager
+    env_file:
+      - yarn.env
+    entrypoint: ["/usr/local/bin/dumb-init", "--"]
+    command: ["yarn", "resourcemanager"]
+    ports:
+      - "${YARN_RESOURCE_MANAGER_UI_PORT:-8088}:8088"
+    volumes:
+      - ./config/core-site.xml:/opt/hadoop/etc/hadoop/core-site.xml:ro
+      - ./config/hdfs-site.xml:/opt/hadoop/etc/hadoop/hdfs-site.xml:ro
+      - ./config/mapred-site.xml:/opt/hadoop/etc/hadoop/mapred-site.xml:ro
+      - ./config/yarn-site.xml:/opt/hadoop/etc/hadoop/yarn-site.xml:ro
+      - ./config/hadoop-env.sh:/opt/hadoop/etc/hadoop/hadoop-env.sh:ro
+    depends_on:
+      namenode:
+        condition: service_healthy
+      hdfs-init:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://localhost:8088/ws/v1/cluster/info >/dev/null"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 45s
+    stop_grace_period: 60s
+    restart: unless-stopped
+    networks:
+      - hdfs
+
+  nodemanager:
+    image: apache/hadoop:3.5.0@sha256:46980ea1653eb3453d9cf43c4b7cb69c4729e19612d4902da0372d11e11a7a12
+    hostname: nodemanager
+    env_file:
+      - yarn.env
+    entrypoint: ["/usr/local/bin/dumb-init", "--"]
+    command: ["yarn", "nodemanager"]
+    volumes:
+      - ./config/core-site.xml:/opt/hadoop/etc/hadoop/core-site.xml:ro
+      - ./config/hdfs-site.xml:/opt/hadoop/etc/hadoop/hdfs-site.xml:ro
+      - ./config/mapred-site.xml:/opt/hadoop/etc/hadoop/mapred-site.xml:ro
+      - ./config/yarn-site.xml:/opt/hadoop/etc/hadoop/yarn-site.xml:ro
+      - ./config/hadoop-env.sh:/opt/hadoop/etc/hadoop/hadoop-env.sh:ro
+    depends_on:
+      namenode:
+        condition: service_healthy
+      hdfs-init:
+        condition: service_completed_successfully
+      resourcemanager:
+        condition: service_healthy
+      datanode:
+        condition: service_healthy
+
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://resourcemanager:8088/ws/v1/cluster/nodes | grep -Fq 'RUNNING'"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 60s
+    stop_grace_period: 60s
+    restart: unless-stopped
+    networks:
+      - hdfs
+
+  spark-master:
+    image: hadoop-docker-spark:4.1.1
+    build:
+      context: .
+      dockerfile: Dockerfile.spark
+    hostname: spark-master
+    env_file:
+      - spark.env
+    environment:
+      SPARK_LOCAL_IP: spark-master
+    command:
+      - /opt/spark/bin/spark-class
+      - org.apache.spark.deploy.master.Master
+      - --host
+      - spark-master
+      - --port
+      - "7077"
+      - --webui-port
+      - "8080"
+    ports:
+      - "${SPARK_MASTER_RPC_PORT:-7077}:7077"
+      - "${SPARK_MASTER_UI_PORT:-8080}:8080"
+      - "${SPARK_APP_UI_PORT:-4040}:4040"
+    volumes:
+      - ./config/core-site.xml:/opt/hadoop/etc/hadoop/core-site.xml:ro
+      - ./config/hdfs-site.xml:/opt/hadoop/etc/hadoop/hdfs-site.xml:ro
+      - ./config/mapred-site.xml:/opt/hadoop/etc/hadoop/mapred-site.xml:ro
+      - ./config/yarn-site.xml:/opt/hadoop/etc/hadoop/yarn-site.xml:ro
+      - ./config/spark-env.sh:/opt/spark/conf/spark-env.sh:ro
+      - ./config/spark-defaults.conf:/opt/spark/conf/spark-defaults.conf:ro
+    depends_on:
+      namenode:
+        condition: service_healthy
+      hdfs-init:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD-SHELL", "python3 -c 'import json,urllib.request; d=json.load(urllib.request.urlopen(\"http://spark-master:8080/json/\",timeout=3)); assert d.get(\"status\")==\"ALIVE\"'"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 45s
+    stop_grace_period: 60s
+    restart: unless-stopped
+    networks:
+      - hdfs
+
+  spark-worker:
+    image: hadoop-docker-spark:4.1.1
+    hostname: spark-worker
+    env_file:
+      - spark.env
+    environment:
+      SPARK_LOCAL_IP: spark-worker
+    command:
+      - /opt/spark/bin/spark-class
+      - org.apache.spark.deploy.worker.Worker
+      - --host
+      - spark-worker
+      - --webui-port
+      - "8081"
+      - --cores
+      - "2"
+      - --memory
+      - 2g
+      - spark://spark-master:7077
+    ports:
+      - "${SPARK_WORKER_UI_PORT:-8081}:8081"
+    volumes:
+      - ./config/core-site.xml:/opt/hadoop/etc/hadoop/core-site.xml:ro
+      - ./config/hdfs-site.xml:/opt/hadoop/etc/hadoop/hdfs-site.xml:ro
+      - ./config/mapred-site.xml:/opt/hadoop/etc/hadoop/mapred-site.xml:ro
+      - ./config/yarn-site.xml:/opt/hadoop/etc/hadoop/yarn-site.xml:ro
+      - ./config/spark-env.sh:/opt/spark/conf/spark-env.sh:ro
+      - ./config/spark-defaults.conf:/opt/spark/conf/spark-defaults.conf:ro
+    depends_on:
+      namenode:
+        condition: service_healthy
+      hdfs-init:
+        condition: service_completed_successfully
+      spark-master:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "python3 -c 'import json,urllib.request; urllib.request.urlopen(\"http://spark-worker:8081/\",timeout=3); d=json.load(urllib.request.urlopen(\"http://spark-master:8080/json/\",timeout=3)); assert any(w.get(\"state\")==\"ALIVE\" for w in d.get(\"workers\",[]))'"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 60s
+    stop_grace_period: 60s
+    restart: unless-stopped
+    networks:
+      - hdfs
+  hdfs-init:
+    image: apache/hadoop:3.5.0@sha256:46980ea1653eb3453d9cf43c4b7cb69c4729e19612d4902da0372d11e11a7a12
+    env_file:
+      - hadoop.env
+    entrypoint: ["/bin/bash", "/opt/bigdata-engineering-docker/init-hdfs.sh"]
+    volumes:
+      - ./config/core-site.xml:/opt/hadoop/etc/hadoop/core-site.xml:ro
+      - ./config/hdfs-site.xml:/opt/hadoop/etc/hadoop/hdfs-site.xml:ro
+      - ./scripts/init-hdfs.sh:/opt/bigdata-engineering-docker/init-hdfs.sh:ro
+    depends_on:
+      namenode:
+        condition: service_healthy
+      datanode:
+        condition: service_healthy
+    restart: "no"
+    networks:
+      - hdfs

@@ -1,0 +1,78 @@
+services:
+  storage-init:
+    image: apache/hadoop:3.5.0@sha256:46980ea1653eb3453d9cf43c4b7cb69c4729e19612d4902da0372d11e11a7a12
+    user: "0:0"
+    env_file:
+      - hadoop.env
+    entrypoint: ["/bin/bash", "/opt/bigdata-engineering-docker/init-hdfs-storage.sh"]
+    volumes:
+      - namenode_data:/hdfs/namenode
+      - datanode_data:/hdfs/datanode
+      - ./config/core-site.xml:/opt/hadoop/etc/hadoop/core-site.xml:ro
+      - ./config/hdfs-site.xml:/opt/hadoop/etc/hadoop/hdfs-site.xml:ro
+      - ./scripts/init-hdfs-storage.sh:/opt/bigdata-engineering-docker/init-hdfs-storage.sh:ro
+    restart: "no"
+
+  namenode:
+    image: apache/hadoop:3.5.0@sha256:46980ea1653eb3453d9cf43c4b7cb69c4729e19612d4902da0372d11e11a7a12
+    hostname: namenode
+    env_file:
+      - hadoop.env
+    entrypoint: ["/usr/local/bin/dumb-init", "--"]
+    command: ["hdfs", "namenode"]
+    ports:
+      - "${HDFS_NAMENODE_UI_PORT:-9870}:9870"
+      - "${HDFS_NAMENODE_RPC_PORT:-9000}:9000"
+    volumes:
+      - namenode_data:/hdfs/namenode
+      - ./config/core-site.xml:/opt/hadoop/etc/hadoop/core-site.xml:ro
+      - ./config/hdfs-site.xml:/opt/hadoop/etc/hadoop/hdfs-site.xml:ro
+      - ./data:/workspace/data
+    depends_on:
+      storage-init:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD-SHELL", "hdfs dfsadmin -safemode get 2>/dev/null | grep -Fq 'Safe mode is OFF'"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 45s
+    stop_grace_period: 60s
+    restart: unless-stopped
+    networks:
+      - hdfs
+
+  datanode:
+    image: apache/hadoop:3.5.0@sha256:46980ea1653eb3453d9cf43c4b7cb69c4729e19612d4902da0372d11e11a7a12
+    hostname: datanode
+    env_file:
+      - hadoop.env
+    entrypoint: ["/usr/local/bin/dumb-init", "--"]
+    command: ["hdfs", "datanode"]
+    volumes:
+      - datanode_data:/hdfs/datanode
+      - ./config/core-site.xml:/opt/hadoop/etc/hadoop/core-site.xml:ro
+      - ./config/hdfs-site.xml:/opt/hadoop/etc/hadoop/hdfs-site.xml:ro
+    depends_on:
+      storage-init:
+        condition: service_completed_successfully
+      namenode:
+        condition: service_started
+    healthcheck:
+      test: ["CMD-SHELL", "hdfs dfsadmin -report 2>/dev/null | grep -Fq 'Live datanodes (1)'"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 60s
+    stop_grace_period: 60s
+    restart: unless-stopped
+    networks:
+      - hdfs
+
+networks:
+  hdfs:
+    driver: bridge
+
+volumes:
+  namenode_data:
+  datanode_data:

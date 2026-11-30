@@ -1,0 +1,11 @@
+.git
+.env
+.env.*
+!.env.example
+data/**
+README.md
+docker-compose*.yml
+config/**
+hadoop.env
+yarn.env
+spark.env

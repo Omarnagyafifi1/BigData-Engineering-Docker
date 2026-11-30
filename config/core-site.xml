@@ -1,0 +1,8 @@
+<?xml version="1.0"?>
+<configuration>
+  <property>
+    <name>fs.defaultFS</name>
+    <value>hdfs://namenode:9000</value>
+    <description>HDFS NameNode RPC endpoint on the Compose network.</description>
+  </property>
+</configuration>
