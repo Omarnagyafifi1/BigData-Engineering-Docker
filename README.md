@@ -39,6 +39,15 @@ The existing project layout and HDFS data/volumes are retained. Hadoop 3.5.0 and
 
 Hadoop and Spark compatibility references: [Hadoop 3.5.0](https://hadoop.apache.org/docs/r3.5.0/), [Spark 4.1.1](https://spark.apache.org/docs/4.1.1/), [Spark Hadoop-provided classpath](https://spark.apache.org/docs/4.1.1/hadoop-provided.html).
 
+The Spark runtime image is published on [Docker Hub](https://hub.docker.com/r/omarnagyafifi12/bigdata-engineering-docker) as `omarnagyafifi12/bigdata-engineering-docker:spark-4.1.1-hadoop-3.5.0` (Linux AMD64). Compose points both Spark services at this versioned image and retains the Dockerfile build definition. To use the published image without rebuilding:
+
+~~~bash
+docker compose pull spark-master spark-worker
+docker compose up -d
+~~~
+
+To rebuild it from source, use the primary `docker compose up --build -d` command below.
+
 ## Prerequisites and files
 
 - Docker Desktop with Linux containers or Docker Engine.
