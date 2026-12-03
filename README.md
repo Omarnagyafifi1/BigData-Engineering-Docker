@@ -105,7 +105,7 @@ The scripts print PASS/FAIL and return non-zero for critical failures. They vali
 | HDFS RPC | localhost:9000 |
 | Spark Master RPC | localhost:7077 |
 
-This Windows machine already has another process bound to port 8080, so the ignored local .env maps Spark UI to http://localhost:18080. A fresh checkout uses the documented default 8080. If a port conflicts, copy .env.example to .env and set the relevant host port variable, such as SPARK_MASTER_UI_PORT=18080. Container-side ports remain unchanged.
+This workstation has other services bound to the default NameNode, ResourceManager, and Spark UI ports. Its ignored local .env maps those UIs to http://localhost:9871, http://localhost:8089, and http://localhost:18080 respectively. A fresh checkout uses the default ports 9870, 8088, and 8080. If a port conflicts, copy .env.example to .env and set the relevant host port variable. Container-side ports remain unchanged.
 
 The ignored .env on the original workstation also sets COMPOSE_PROJECT_NAME=hadoop-docker so this renamed folder continues to use its existing named HDFS volumes. This local identity is not committed. A fresh clone derives its Compose project name from the folder and creates its own named volumes.
 
